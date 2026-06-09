@@ -1,0 +1,355 @@
+package com.nutritrack.service
+
+import com.nutritrack.dto.*
+import com.nutritrack.model.*
+import com.nutritrack.repository.*
+import com.nutritrack.security.JwtUtils
+import org.springframework.security.crypto.password.PasswordEncoder
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import java.time.LocalDate
+import java.time.format.TextStyle
+import java.util.Locale
+import java.util.UUID
+
+// ── Auth Service ──────────────────────────────────────────────────────
+
+@Service
+class AuthService(
+    private val userRepository: AppUserRepository,
+    private val passwordEncoder: PasswordEncoder,
+    private val jwtUtils: JwtUtils,
+    private val goalsRepository: UserGoalsRepository
+) {
+    @Transactional
+    fun register(req: RegisterRequest): AuthResponse {
+        if (userRepository.existsByEmail(req.email))
+            throw IllegalArgumentException("Email already registered")
+
+        val user = userRepository.save(AppUser(
+            email = req.email,
+            password = passwordEncoder.encode(req.password),
+            name = req.name
+        ))
+
+        // Create default goals
+        goalsRepository.save(UserGoals(userId = user.id))
+
+        val token = jwtUtils.generateToken(user.id, user.email)
+        return AuthResponse(token, UserDto(user.id, user.name, user.email))
+    }
+
+    fun login(req: LoginRequest): AuthResponse {
+        val user = userRepository.findByEmail(req.email)
+            ?: throw IllegalArgumentException("Invalid email or password")
+
+        if (!passwordEncoder.matches(req.password, user.password))
+            throw IllegalArgumentException("Invalid email or password")
+
+        val token = jwtUtils.generateToken(user.id, user.email)
+        return AuthResponse(token, UserDto(user.id, user.name, user.email))
+    }
+
+    fun getUser(userId: UUID): UserDto {
+        val user = userRepository.findById(userId).orElseThrow()
+        return UserDto(user.id, user.name, user.email)
+    }
+}
+
+// ── Food Service ──────────────────────────────────────────────────────
+
+@Service
+class FoodService(private val repo: FoodItemRepository) {
+
+    fun getAll(userId: UUID): List<FoodResponse> =
+        repo.findByUserIdOrderByName(userId).map { it.toResponse() }
+
+    @Transactional
+    fun create(userId: UUID, req: FoodRequest): FoodResponse {
+        val food = repo.save(FoodItem(
+            userId = userId, name = req.name, brand = req.brand,
+            kcal = req.kcal, protein = req.protein, carbs = req.carbs,
+            fats = req.fats, fiber = req.fiber, unit = req.unit
+        ))
+        return food.toResponse()
+    }
+
+    @Transactional
+    fun update(userId: UUID, id: UUID, req: FoodRequest): FoodResponse {
+        val food = repo.findByIdAndUserId(id, userId)
+            ?: throw NoSuchElementException("Food not found")
+        food.apply {
+            name = req.name; brand = req.brand; kcal = req.kcal
+            protein = req.protein; carbs = req.carbs; fats = req.fats
+            fiber = req.fiber; unit = req.unit
+        }
+        return repo.save(food).toResponse()
+    }
+
+    @Transactional
+    fun delete(userId: UUID, id: UUID) {
+        val food = repo.findByIdAndUserId(id, userId)
+            ?: throw NoSuchElementException("Food not found")
+        repo.delete(food)
+    }
+
+    private fun FoodItem.toResponse() = FoodResponse(
+        id, name, brand, kcal, protein, carbs, fats, fiber, unit
+    )
+}
+
+// ── Recipe Service ────────────────────────────────────────────────────
+
+@Service
+class RecipeService(
+    private val recipeRepo: RecipeRepository,
+    private val foodRepo: FoodItemRepository
+) {
+    fun getAll(userId: UUID): List<RecipeResponse> =
+        recipeRepo.findByUserIdOrderByName(userId).map { it.toResponse(foodRepo) }
+
+    @Transactional
+    fun create(userId: UUID, req: RecipeRequest): RecipeResponse {
+        val recipe = Recipe(userId = userId, name = req.name, finalWeight = req.finalWeight, notes = req.notes)
+        req.ingredients.forEach { ing ->
+            recipe.ingredients.add(RecipeIngredient(recipe = recipe, foodItemId = ing.foodItemId, grams = ing.grams))
+        }
+        return recipeRepo.save(recipe).toResponse(foodRepo)
+    }
+
+    @Transactional
+    fun update(userId: UUID, id: UUID, req: RecipeRequest): RecipeResponse {
+        val recipe = recipeRepo.findByIdAndUserId(id, userId)
+            ?: throw NoSuchElementException("Recipe not found")
+        recipe.apply {
+            name = req.name; finalWeight = req.finalWeight; notes = req.notes
+            ingredients.clear()
+            req.ingredients.forEach { ing ->
+                ingredients.add(RecipeIngredient(recipe = recipe, foodItemId = ing.foodItemId, grams = ing.grams))
+            }
+        }
+        return recipeRepo.save(recipe).toResponse(foodRepo)
+    }
+
+    @Transactional
+    fun delete(userId: UUID, id: UUID) {
+        val recipe = recipeRepo.findByIdAndUserId(id, userId)
+            ?: throw NoSuchElementException("Recipe not found")
+        recipeRepo.delete(recipe)
+    }
+}
+
+fun Recipe.toResponse(foodRepo: FoodItemRepository): RecipeResponse {
+    // Calculate nutrition per 100g from ingredients
+    var totalKcal = 0.0; var totalProtein = 0.0
+    var totalCarbs = 0.0; var totalFats = 0.0
+
+    ingredients.forEach { ing ->
+        val food = foodRepo.findById(ing.foodItemId).orElse(null) ?: return@forEach
+        val factor = ing.grams / 100.0
+        totalKcal += food.kcal * factor
+        totalProtein += food.protein * factor
+        totalCarbs += food.carbs * factor
+        totalFats += food.fats * factor
+    }
+
+    val factor = if (finalWeight > 0) 100.0 / finalWeight else 0.0
+    return RecipeResponse(
+        id = id, name = name, finalWeight = finalWeight, notes = notes,
+        ingredients = ingredients.map { RecipeIngredientResponse(it.foodItemId, it.grams) },
+        kcalPer100g = totalKcal * factor,
+        proteinPer100g = totalProtein * factor,
+        carbsPer100g = totalCarbs * factor,
+        fatsPer100g = totalFats * factor
+    )
+}
+
+// ── Daily Log Service ─────────────────────────────────────────────────
+
+@Service
+class DailyLogService(
+    private val dailyLogRepo: DailyLogRepository,
+    private val mealLogRepo: MealLogRepository,
+    private val foodRepo: FoodItemRepository,
+    private val recipeRepo: RecipeRepository
+) {
+    fun getOrCreate(userId: UUID, date: LocalDate): DailyLog =
+        dailyLogRepo.findByUserIdAndDate(userId, date)
+            ?: dailyLogRepo.save(DailyLog(userId = userId, date = date))
+
+    fun getDailyLog(userId: UUID, date: LocalDate): DailyLogResponse {
+        val log = getOrCreate(userId, date)
+        val meals = mealLogRepo.findByDailyLogIdOrderByLoggedAt(log.id)
+        return log.toResponse(meals)
+    }
+
+    @Transactional
+    fun updateDailyLog(userId: UUID, date: LocalDate, req: UpdateDailyLogRequest): DailyLogResponse {
+        val log = getOrCreate(userId, date)
+        req.dayKind?.let { log.dayKind = it }
+        req.waterMl?.let { log.waterMl = it }
+        req.hunger?.let { log.hunger = it }
+        req.energy?.let { log.energy = it }
+        req.digestion?.let { log.digestion = it }
+        dailyLogRepo.save(log)
+        val meals = mealLogRepo.findByDailyLogIdOrderByLoggedAt(log.id)
+        return log.toResponse(meals)
+    }
+
+    @Transactional
+    fun logMeal(userId: UUID, req: LogMealRequest): MealLogResponse {
+        val date = req.date ?: LocalDate.now()
+        val log = getOrCreate(userId, date)
+
+        // Calculate macros
+        val macros = when {
+            req.foodItemId != null -> {
+                val food = foodRepo.findByIdAndUserId(req.foodItemId, userId)
+                    ?: throw NoSuchElementException("Food not found")
+                val f = req.grams / 100.0
+                MacroCalc(food.kcal * f, food.protein * f, food.carbs * f, food.fats * f, food.fiber * f)
+            }
+            req.recipeId != null -> {
+                val recipe = recipeRepo.findByIdAndUserId(req.recipeId, userId)
+                    ?: throw NoSuchElementException("Recipe not found")
+                // compute recipe per 100g then scale
+                var rKcal = 0.0; var rProt = 0.0; var rCarbs = 0.0; var rFats = 0.0
+                recipe.ingredients.forEach { ing ->
+                    val food = foodRepo.findById(ing.foodItemId).orElse(null) ?: return@forEach
+                    val f = ing.grams / 100.0
+                    rKcal += food.kcal * f; rProt += food.protein * f
+                    rCarbs += food.carbs * f; rFats += food.fats * f
+                }
+                val per100 = if (recipe.finalWeight > 0) 100.0 / recipe.finalWeight else 0.0
+                val f = req.grams / 100.0
+                MacroCalc(rKcal * per100 * f, rProt * per100 * f, rCarbs * per100 * f, rFats * per100 * f, 0.0)
+            }
+            else -> throw IllegalArgumentException("Must provide foodItemId or recipeId")
+        }
+
+        val mealLog = mealLogRepo.save(MealLog(
+            dailyLogId = log.id, mealType = req.mealType,
+            foodItemId = req.foodItemId, recipeId = req.recipeId,
+            grams = req.grams, kcal = macros.kcal, protein = macros.protein,
+            carbs = macros.carbs, fats = macros.fats, fiber = macros.fiber
+        ))
+        return mealLog.toResponse()
+    }
+
+    @Transactional
+    fun deleteMealLog(userId: UUID, mealLogId: UUID) {
+        // Verify ownership via daily log
+        val today = LocalDate.now()
+        // Get all daily logs for user in last 30 days and verify
+        val logs = dailyLogRepo.findByUserIdAndDateBetweenOrderByDate(
+            userId, today.minusDays(30), today.plusDays(1)
+        )
+        val logIds = logs.map { it.id }
+        val meal = mealLogRepo.findByIdAndDailyLogIdIn(mealLogId, logIds)
+            ?: throw NoSuchElementException("Meal not found")
+        mealLogRepo.delete(meal)
+    }
+
+    private data class MacroCalc(val kcal: Double, val protein: Double, val carbs: Double, val fats: Double, val fiber: Double)
+
+    private fun DailyLog.toResponse(meals: List<MealLog>) = DailyLogResponse(
+        id = id, date = date, dayKind = dayKind, waterMl = waterMl,
+        hunger = hunger, energy = energy, digestion = digestion,
+        meals = meals.map { it.toResponse() },
+        totals = MacroTotals(
+            kcal = meals.sumOf { it.kcal },
+            protein = meals.sumOf { it.protein },
+            carbs = meals.sumOf { it.carbs },
+            fats = meals.sumOf { it.fats },
+            fiber = meals.sumOf { it.fiber }
+        )
+    )
+
+    private fun MealLog.toResponse() = MealLogResponse(
+        id, mealType, foodItemId, recipeId, grams, kcal, protein, carbs, fats, fiber, loggedAt
+    )
+}
+
+// ── Measurements Service ──────────────────────────────────────────────
+
+@Service
+class MeasurementService(private val repo: MeasurementRepository) {
+
+    fun getAll(userId: UUID): List<MeasurementResponse> =
+        repo.findByUserIdOrderByDateDesc(userId).map { it.toResponse() }
+
+    @Transactional
+    fun upsert(userId: UUID, req: MeasurementRequest): MeasurementResponse {
+        val date = req.date ?: LocalDate.now()
+        val existing = repo.findByUserIdAndDate(userId, date)
+        val measurement = (existing ?: Measurement(userId = userId, date = date)).apply {
+            req.weight?.let { weight = it }
+            req.waist?.let { waist = it }
+            req.hips?.let { hips = it }
+            req.thigh?.let { thigh = it }
+            req.arm?.let { arm = it }
+            req.underbust?.let { underbust = it }
+        }
+        return repo.save(measurement).toResponse()
+    }
+
+    private fun Measurement.toResponse() = MeasurementResponse(id, date, weight, waist, hips, thigh, arm, underbust)
+}
+
+// ── Goals Service ─────────────────────────────────────────────────────
+
+@Service
+class GoalsService(private val repo: UserGoalsRepository) {
+
+    fun get(userId: UUID): GoalsResponse {
+        val goals = repo.findByUserId(userId) ?: UserGoals(userId = userId)
+        return goals.toResponse()
+    }
+
+    @Transactional
+    fun update(userId: UUID, req: GoalsRequest): GoalsResponse {
+        val goals = repo.findByUserId(userId) ?: repo.save(UserGoals(userId = userId))
+        goals.apply {
+            kcal = req.kcal; protein = req.protein; carbs = req.carbs
+            fats = req.fats; water = req.water; fiber = req.fiber
+        }
+        return repo.save(goals).toResponse()
+    }
+
+    private fun UserGoals.toResponse() = GoalsResponse(kcal, protein, carbs, fats, water, fiber)
+}
+
+// ── Week Service ──────────────────────────────────────────────────────
+
+@Service
+class WeekService(
+    private val dailyLogRepo: DailyLogRepository,
+    private val mealLogRepo: MealLogRepository,
+    private val measurementRepo: MeasurementRepository
+) {
+    fun getWeek(userId: UUID, monday: LocalDate): List<WeekDayResponse> {
+        val today = LocalDate.now()
+        val dates = (0..6).map { monday.plusDays(it.toLong()) }
+
+        val logs = dailyLogRepo.findByUserIdAndDateBetweenOrderByDate(userId, monday, monday.plusDays(6))
+        val measurements = measurementRepo.findByUserIdOrderByDateDesc(userId)
+            .filter { it.date in dates }
+            .associateBy { it.date }
+
+        val dayLabels = listOf("Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom")
+
+        return dates.mapIndexed { i, date ->
+            val log = logs.find { it.date == date }
+            val meals = if (log != null) mealLogRepo.findByDailyLogIdOrderByLoggedAt(log.id) else emptyList()
+            WeekDayResponse(
+                date = date,
+                dayLabel = dayLabels[i],
+                kcal = meals.sumOf { it.kcal },
+                protein = meals.sumOf { it.protein },
+                dayKind = log?.dayKind ?: "deficit",
+                weight = measurements[date]?.weight,
+                isToday = date == today
+            )
+        }
+    }
+}
