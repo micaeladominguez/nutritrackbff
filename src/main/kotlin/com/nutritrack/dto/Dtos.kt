@@ -36,6 +36,14 @@ data class FoodResponse(
     val unit: String
 )
 
+data class FoodPageResponse(
+    val items: List<FoodResponse>,
+    val page: Int,
+    val size: Int,
+    val totalItems: Long,
+    val totalPages: Int
+)
+
 // ── Recipes ───────────────────────────────────────────────────────────
 
 data class RecipeIngredientRequest(val foodItemId: UUID, val grams: Double)
@@ -43,6 +51,7 @@ data class RecipeRequest(
     val name: String,
     val finalWeight: Double,
     val notes: String = "",
+    val unit: String = "g",
     val ingredients: List<RecipeIngredientRequest>
 )
 
@@ -52,6 +61,7 @@ data class RecipeResponse(
     val name: String,
     val finalWeight: Double,
     val notes: String,
+    val unit: String,
     val ingredients: List<RecipeIngredientResponse>,
     // computed
     val kcalPer100g: Double,
@@ -89,7 +99,6 @@ data class MealLogResponse(
 data class DailyLogResponse(
     val id: UUID,
     val date: LocalDate,
-    val dayKind: String,
     val waterMl: Double,
     val hunger: Int?,
     val energy: Int?,
@@ -107,7 +116,6 @@ data class MacroTotals(
 )
 
 data class UpdateDailyLogRequest(
-    val dayKind: String? = null,
     val waterMl: Double? = null,
     val hunger: Int? = null,
     val energy: Int? = null,
@@ -141,6 +149,9 @@ data class MeasurementResponse(
 
 data class GoalsRequest(
     val kcal: Double,
+    val maintenanceKcal: Double? = null,
+    val deficitKcal: Double? = null,
+    val targetWeight: Double? = null,
     val protein: Double,
     val carbs: Double,
     val fats: Double,
@@ -150,6 +161,9 @@ data class GoalsRequest(
 
 data class GoalsResponse(
     val kcal: Double,
+    val maintenanceKcal: Double?,
+    val deficitKcal: Double?,
+    val targetWeight: Double?,
     val protein: Double,
     val carbs: Double,
     val fats: Double,
@@ -164,7 +178,6 @@ data class WeekDayResponse(
     val dayLabel: String,
     val kcal: Double,
     val protein: Double,
-    val dayKind: String,
     val weight: Double?,
     val isToday: Boolean
 )

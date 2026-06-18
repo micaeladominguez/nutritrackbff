@@ -1,6 +1,8 @@
 package com.nutritrack.repository
 
 import com.nutritrack.model.*
+import org.springframework.data.domain.Page
+import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Query
 import org.springframework.stereotype.Repository
@@ -15,6 +17,8 @@ interface AppUserRepository : JpaRepository<AppUser, UUID> {
 
 @Repository
 interface FoodItemRepository : JpaRepository<FoodItem, UUID> {
+    fun findAllByOrderByName(): List<FoodItem>
+    fun findByNameContainingIgnoreCaseOrBrandContainingIgnoreCase(name: String, brand: String, pageable: Pageable): Page<FoodItem>
     fun findByUserIdOrderByName(userId: UUID): List<FoodItem>
     fun findByIdAndUserId(id: UUID, userId: UUID): FoodItem?
 }

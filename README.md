@@ -78,7 +78,7 @@ DELETE /api/recipes/:id
 ```
 GET    /api/log                    → log de hoy
 GET    /api/log/2025-01-15         → log de una fecha
-PATCH  /api/log/2025-01-15         { dayKind?, waterMl?, hunger?, energy?, digestion? }
+PATCH  /api/log/2025-01-15         { waterMl?, hunger?, energy?, digestion? }
 POST   /api/log/meals              { mealType, foodItemId?, recipeId?, grams, date? }
 DELETE /api/log/meals/:id
 ```

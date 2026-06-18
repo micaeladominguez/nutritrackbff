@@ -36,7 +36,14 @@ class AuthController(private val authService: AuthService) {
 class FoodController(private val foodService: FoodService) {
 
     @GetMapping
-    fun getAll(): List<FoodResponse> = foodService.getAll(currentUserId())
+    fun getAll(): List<FoodResponse> = foodService.getAll()
+
+    @GetMapping("/page")
+    fun getPage(
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "8") size: Int,
+        @RequestParam(required = false) q: String?
+    ): FoodPageResponse = foodService.getPage(page, size, q)
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
@@ -45,11 +52,11 @@ class FoodController(private val foodService: FoodService) {
 
     @PutMapping("/{id}")
     fun update(@PathVariable id: UUID, @RequestBody req: FoodRequest): FoodResponse =
-        foodService.update(currentUserId(), id, req)
+        foodService.update(id, req)
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    fun delete(@PathVariable id: UUID) = foodService.delete(currentUserId(), id)
+    fun delete(@PathVariable id: UUID) = foodService.delete(id)
 }
 
 // ── Recipes ───────────────────────────────────────────────────────────

@@ -37,6 +37,7 @@ data class Recipe(
     @Column(nullable = false) var name: String,
     @Column(name = "final_weight", nullable = false) var finalWeight: Double,
     var notes: String = "",
+    @Column(nullable = false) var unit: String = "g",
     @Column(name = "created_at") val createdAt: LocalDateTime = LocalDateTime.now(),
     @OneToMany(mappedBy = "recipe", cascade = [CascadeType.ALL], orphanRemoval = true, fetch = FetchType.EAGER)
     val ingredients: MutableList<RecipeIngredient> = mutableListOf()
@@ -59,7 +60,6 @@ data class DailyLog(
     @Id @GeneratedValue val id: UUID = UUID.randomUUID(),
     @Column(name = "user_id", nullable = false) val userId: UUID,
     @Column(nullable = false) val date: LocalDate,
-    @Column(name = "day_kind") var dayKind: String = "deficit",
     @Column(name = "water_ml") var waterMl: Double = 0.0,
     var hunger: Int? = null,
     var energy: Int? = null,
@@ -104,6 +104,9 @@ data class UserGoals(
     @Id @GeneratedValue val id: UUID = UUID.randomUUID(),
     @Column(name = "user_id", nullable = false) val userId: UUID,
     var kcal: Double = 2400.0,
+    @Column(name = "maintenance_kcal") var maintenanceKcal: Double? = null,
+    @Column(name = "deficit_kcal") var deficitKcal: Double? = null,
+    @Column(name = "target_weight") var targetWeight: Double? = null,
     var protein: Double = 180.0,
     var carbs: Double = 260.0,
     var fats: Double = 75.0,
