@@ -114,3 +114,86 @@ data class UserGoals(
     var fiber: Double = 30.0,
     @Column(name = "updated_at") var updatedAt: LocalDateTime = LocalDateTime.now()
 )
+
+enum class WorkoutActivity {
+    RUN,
+    WALK,
+    EASY_RUN
+}
+
+enum class WorkoutTargetKind {
+    DISTANCE,
+    TIME
+}
+
+enum class WorkoutSessionStatus {
+    COMPLETED,
+    ENDED_EARLY
+}
+
+@Entity
+@Table(name = "workout_plans")
+data class WorkoutPlan(
+    @Id @GeneratedValue val id: UUID = UUID.randomUUID(),
+    @Column(name = "user_id", nullable = false) val userId: UUID,
+    @Column(nullable = false) var name: String,
+    @Column(name = "created_at") val createdAt: LocalDateTime = LocalDateTime.now(),
+    @Column(name = "updated_at") var updatedAt: LocalDateTime = LocalDateTime.now(),
+    @Column(name = "archived_at") var archivedAt: LocalDateTime? = null,
+    @OneToMany(mappedBy = "workoutPlan", cascade = [CascadeType.ALL], orphanRemoval = true, fetch = FetchType.EAGER)
+    val intervals: MutableList<WorkoutInterval> = mutableListOf()
+)
+
+@Entity
+@Table(name = "workout_intervals")
+data class WorkoutInterval(
+    @Id @GeneratedValue val id: UUID = UUID.randomUUID(),
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "workout_plan_id", nullable = false)
+    val workoutPlan: WorkoutPlan,
+    @Column(nullable = false) var position: Int,
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false) var activity: WorkoutActivity,
+    @Enumerated(EnumType.STRING)
+    @Column(name = "target_kind", nullable = false) var targetKind: WorkoutTargetKind,
+    @Column(name = "target_value", nullable = false) var targetValue: Double
+)
+
+@Entity
+@Table(
+    name = "workout_sessions",
+    uniqueConstraints = [UniqueConstraint(name = "uk_workout_sessions_user_local", columnNames = ["user_id", "local_id"])]
+)
+data class WorkoutSession(
+    @Id @GeneratedValue val id: UUID = UUID.randomUUID(),
+    @Column(name = "user_id", nullable = false) val userId: UUID,
+    @Column(name = "workout_plan_id") val workoutPlanId: UUID? = null,
+    @Column(name = "local_id", nullable = false) val localId: UUID,
+    @Column(name = "started_at", nullable = false) val startedAt: LocalDateTime,
+    @Column(name = "ended_at", nullable = false) val endedAt: LocalDateTime,
+    @Column(name = "total_duration_seconds", nullable = false) val totalDurationSeconds: Double,
+    @Column(name = "total_distance_meters", nullable = false) val totalDistanceMeters: Double,
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false) val status: WorkoutSessionStatus,
+    @Column(name = "created_at") val createdAt: LocalDateTime = LocalDateTime.now(),
+    @OneToMany(mappedBy = "workoutSession", cascade = [CascadeType.ALL], orphanRemoval = true, fetch = FetchType.EAGER)
+    val intervalResults: MutableList<WorkoutIntervalResult> = mutableListOf()
+)
+
+@Entity
+@Table(name = "workout_interval_results")
+data class WorkoutIntervalResult(
+    @Id @GeneratedValue val id: UUID = UUID.randomUUID(),
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "workout_session_id", nullable = false)
+    val workoutSession: WorkoutSession,
+    @Column(name = "interval_index", nullable = false) val intervalIndex: Int,
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false) val activity: WorkoutActivity,
+    @Enumerated(EnumType.STRING)
+    @Column(name = "target_kind", nullable = false) val targetKind: WorkoutTargetKind,
+    @Column(name = "target_value", nullable = false) val targetValue: Double,
+    @Column(name = "completed_distance_meters", nullable = false) val completedDistanceMeters: Double,
+    @Column(name = "elapsed_seconds", nullable = false) val elapsedSeconds: Double,
+    @Column(nullable = false) val completed: Boolean
+)

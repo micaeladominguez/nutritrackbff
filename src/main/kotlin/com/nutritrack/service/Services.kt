@@ -10,6 +10,7 @@ import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.format.TextStyle
 import java.util.Locale
 import java.util.UUID
@@ -379,3 +380,204 @@ class WeekService(
         }
     }
 }
+
+// ── Workout Plan Service ─────────────────────────────────────────────
+
+@Service
+class WorkoutPlanService(private val repo: WorkoutPlanRepository) {
+
+    fun getAll(userId: UUID): List<WorkoutPlanResponse> =
+        repo.findByUserIdAndArchivedAtIsNullOrderByUpdatedAtDesc(userId).map { it.toResponse() }
+
+    @Transactional
+    fun create(userId: UUID, req: WorkoutPlanRequest): WorkoutPlanResponse {
+        validatePlan(req)
+        val plan = WorkoutPlan(userId = userId, name = req.name.trim())
+        replaceIntervals(plan, req.intervals)
+        return repo.save(plan).toResponse()
+    }
+
+    @Transactional
+    fun update(userId: UUID, id: UUID, req: WorkoutPlanRequest): WorkoutPlanResponse {
+        validatePlan(req)
+        val plan = repo.findByIdAndUserIdAndArchivedAtIsNull(id, userId)
+            ?: throw NoSuchElementException("Workout plan not found")
+        plan.name = req.name.trim()
+        plan.updatedAt = LocalDateTime.now()
+        replaceIntervals(plan, req.intervals)
+        return repo.save(plan).toResponse()
+    }
+
+    @Transactional
+    fun archive(userId: UUID, id: UUID) {
+        val plan = repo.findByIdAndUserIdAndArchivedAtIsNull(id, userId)
+            ?: throw NoSuchElementException("Workout plan not found")
+        val now = LocalDateTime.now()
+        plan.archivedAt = now
+        plan.updatedAt = now
+        repo.save(plan)
+    }
+
+    private fun validatePlan(req: WorkoutPlanRequest) {
+        if (req.name.isBlank()) throw IllegalArgumentException("Workout plan name is required")
+        if (req.intervals.isEmpty()) throw IllegalArgumentException("Workout plan must include at least one interval")
+        req.intervals.forEach { validateInterval(it) }
+    }
+
+    private fun validateInterval(req: WorkoutIntervalRequest) {
+        if (req.position < 0) throw IllegalArgumentException("Interval position must be greater than or equal to zero")
+        parseWorkoutActivity(req.activity)
+        parseWorkoutTargetKind(req.targetKind)
+        if (req.targetValue <= 0) throw IllegalArgumentException("Interval targetValue must be greater than zero")
+    }
+
+    private fun replaceIntervals(plan: WorkoutPlan, intervals: List<WorkoutIntervalRequest>) {
+        plan.intervals.clear()
+        intervals.sortedBy { it.position }.forEach { interval ->
+            plan.intervals.add(
+                WorkoutInterval(
+                    workoutPlan = plan,
+                    position = interval.position,
+                    activity = parseWorkoutActivity(interval.activity),
+                    targetKind = parseWorkoutTargetKind(interval.targetKind),
+                    targetValue = interval.targetValue
+                )
+            )
+        }
+    }
+
+    private fun WorkoutPlan.toResponse() = WorkoutPlanResponse(
+        id = id,
+        name = name,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+        archivedAt = archivedAt,
+        intervals = intervals.sortedBy { it.position }.map { interval ->
+            WorkoutIntervalResponse(
+                id = interval.id,
+                position = interval.position,
+                activity = interval.activity.name,
+                targetKind = interval.targetKind.name,
+                targetValue = interval.targetValue
+            )
+        }
+    )
+}
+
+// ── Workout Session Service ──────────────────────────────────────────
+
+@Service
+class WorkoutSessionService(
+    private val sessionRepo: WorkoutSessionRepository,
+    private val planRepo: WorkoutPlanRepository
+) {
+
+    fun getAll(userId: UUID): List<WorkoutSessionSummaryResponse> =
+        sessionRepo.findByUserIdOrderByStartedAtDesc(userId).map { it.toSummaryResponse() }
+
+    fun get(userId: UUID, id: UUID): WorkoutSessionResponse =
+        (sessionRepo.findByIdAndUserId(id, userId)
+            ?: throw NoSuchElementException("Workout session not found")).toResponse()
+
+    @Transactional
+    fun create(userId: UUID, req: WorkoutSessionRequest): WorkoutSessionResponse {
+        sessionRepo.findByUserIdAndLocalId(userId, req.localId)?.let {
+            return it.toResponse()
+        }
+
+        validateSession(userId, req)
+        val session = WorkoutSession(
+            userId = userId,
+            workoutPlanId = req.workoutPlanId,
+            localId = req.localId,
+            startedAt = req.startedAt,
+            endedAt = req.endedAt,
+            totalDurationSeconds = req.totalDurationSeconds,
+            totalDistanceMeters = req.totalDistanceMeters,
+            status = parseWorkoutSessionStatus(req.status)
+        )
+        req.intervals.sortedBy { it.intervalIndex }.forEach { interval ->
+            session.intervalResults.add(
+                WorkoutIntervalResult(
+                    workoutSession = session,
+                    intervalIndex = interval.intervalIndex,
+                    activity = parseWorkoutActivity(interval.activity),
+                    targetKind = parseWorkoutTargetKind(interval.targetKind),
+                    targetValue = interval.targetValue,
+                    completedDistanceMeters = interval.completedDistanceMeters,
+                    elapsedSeconds = interval.elapsedSeconds,
+                    completed = interval.completed
+                )
+            )
+        }
+
+        return sessionRepo.save(session).toResponse()
+    }
+
+    private fun validateSession(userId: UUID, req: WorkoutSessionRequest) {
+        req.workoutPlanId?.let { planId ->
+            if (!planRepo.existsByIdAndUserId(planId, userId)) {
+                throw NoSuchElementException("Workout plan not found")
+            }
+        }
+        if (req.endedAt.isBefore(req.startedAt)) throw IllegalArgumentException("endedAt must be after startedAt")
+        if (req.totalDurationSeconds < 0) throw IllegalArgumentException("totalDurationSeconds must be greater than or equal to zero")
+        if (req.totalDistanceMeters < 0) throw IllegalArgumentException("totalDistanceMeters must be greater than or equal to zero")
+        parseWorkoutSessionStatus(req.status)
+        req.intervals.forEach { validateIntervalResult(it) }
+    }
+
+    private fun validateIntervalResult(req: WorkoutIntervalResultRequest) {
+        if (req.intervalIndex < 0) throw IllegalArgumentException("intervalIndex must be greater than or equal to zero")
+        parseWorkoutActivity(req.activity)
+        parseWorkoutTargetKind(req.targetKind)
+        if (req.targetValue <= 0) throw IllegalArgumentException("targetValue must be greater than zero")
+        if (req.completedDistanceMeters < 0) throw IllegalArgumentException("completedDistanceMeters must be greater than or equal to zero")
+        if (req.elapsedSeconds < 0) throw IllegalArgumentException("elapsedSeconds must be greater than or equal to zero")
+    }
+
+    private fun WorkoutSession.toSummaryResponse() = WorkoutSessionSummaryResponse(
+        id = id,
+        localId = localId,
+        workoutPlanId = workoutPlanId,
+        startedAt = startedAt,
+        endedAt = endedAt,
+        totalDurationSeconds = totalDurationSeconds,
+        totalDistanceMeters = totalDistanceMeters,
+        status = status.name,
+        createdAt = createdAt
+    )
+
+    private fun WorkoutSession.toResponse() = WorkoutSessionResponse(
+        id = id,
+        localId = localId,
+        workoutPlanId = workoutPlanId,
+        startedAt = startedAt,
+        endedAt = endedAt,
+        totalDurationSeconds = totalDurationSeconds,
+        totalDistanceMeters = totalDistanceMeters,
+        status = status.name,
+        createdAt = createdAt,
+        intervals = intervalResults.sortedBy { it.intervalIndex }.map { interval ->
+            WorkoutIntervalResultResponse(
+                id = interval.id,
+                intervalIndex = interval.intervalIndex,
+                activity = interval.activity.name,
+                targetKind = interval.targetKind.name,
+                targetValue = interval.targetValue,
+                completedDistanceMeters = interval.completedDistanceMeters,
+                elapsedSeconds = interval.elapsedSeconds,
+                completed = interval.completed
+            )
+        }
+    )
+}
+
+private fun parseWorkoutActivity(value: String): WorkoutActivity =
+    enumValueOf(value.trim().uppercase())
+
+private fun parseWorkoutTargetKind(value: String): WorkoutTargetKind =
+    enumValueOf(value.trim().uppercase())
+
+private fun parseWorkoutSessionStatus(value: String): WorkoutSessionStatus =
+    enumValueOf(value.trim().uppercase())

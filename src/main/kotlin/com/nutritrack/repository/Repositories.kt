@@ -61,3 +61,17 @@ interface MeasurementRepository : JpaRepository<Measurement, UUID> {
 interface UserGoalsRepository : JpaRepository<UserGoals, UUID> {
     fun findByUserId(userId: UUID): UserGoals?
 }
+
+@Repository
+interface WorkoutPlanRepository : JpaRepository<WorkoutPlan, UUID> {
+    fun findByUserIdAndArchivedAtIsNullOrderByUpdatedAtDesc(userId: UUID): List<WorkoutPlan>
+    fun findByIdAndUserIdAndArchivedAtIsNull(id: UUID, userId: UUID): WorkoutPlan?
+    fun existsByIdAndUserId(id: UUID, userId: UUID): Boolean
+}
+
+@Repository
+interface WorkoutSessionRepository : JpaRepository<WorkoutSession, UUID> {
+    fun findByUserIdOrderByStartedAtDesc(userId: UUID): List<WorkoutSession>
+    fun findByIdAndUserId(id: UUID, userId: UUID): WorkoutSession?
+    fun findByUserIdAndLocalId(userId: UUID, localId: UUID): WorkoutSession?
+}

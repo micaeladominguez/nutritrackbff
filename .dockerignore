@@ -1,0 +1,10 @@
+.git
+.gradle
+build
+.idea
+.env
+.DS_Store
+*.log
+*.tmp
+tmp
+out

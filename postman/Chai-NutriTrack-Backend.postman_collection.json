@@ -1,0 +1,902 @@
+{
+  "info": {
+    "_postman_id": "c2a4470d-5cf8-4a07-a7a7-03b62829b5b8",
+    "name": "CHAI + NutriTrack Backend",
+    "description": "Local Postman collection for validating nutritrackbff before connecting CHAI iOS. Import together with the NutriTrack BFF Local environment. Run Auth/Register once for a fresh test user, or set email/password manually and run Auth/Login.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.test('Authenticated request did not return 401', function () {",
+          "  pm.expect(pm.response.code).to.not.equal(401);",
+          "});"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Auth",
+      "item": [
+        {
+          "name": "Register",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('email')) {",
+                  "  pm.environment.set('email', `chai.postman+${Date.now()}@example.com`);",
+                  "}",
+                  "if (!pm.environment.get('password')) {",
+                  "  pm.environment.set('password', 'password123');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201 Created or already handled as duplicate', function () {",
+                  "  pm.expect([201, 400]).to.include(pm.response.code);",
+                  "});",
+                  "if (pm.response.code === 201) {",
+                  "  const json = pm.response.json();",
+                  "  pm.test('Register response has token', function () {",
+                  "    pm.expect(json.token).to.be.a('string').and.not.empty;",
+                  "  });",
+                  "  pm.environment.set('token', json.token);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Test User\",\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/register"
+          }
+        },
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('password')) {",
+                  "  pm.environment.set('password', 'password123');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response is JSON', function () {",
+                  "  pm.response.to.be.json;",
+                  "});",
+                  "const json = pm.response.json();",
+                  "pm.test('Login response has token', function () {",
+                  "  pm.expect(json.token).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.environment.set('token', json.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "Me",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Response has current user', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.id).to.be.a('string');",
+                  "  pm.expect(json.email).to.eql(pm.environment.get('email'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/auth/me"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Nutrition",
+      "item": [
+        {
+          "name": "Foods",
+          "item": [
+            {
+              "name": "List Foods",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Status is 200 OK', function () { pm.response.to.have.status(200); });",
+                      "pm.test('Response is an array', function () { pm.expect(pm.response.json()).to.be.an('array'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/foods"
+              }
+            },
+            {
+              "name": "List Foods Page",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Status is 200 OK', function () { pm.response.to.have.status(200); });",
+                      "pm.test('Response has page fields', function () {",
+                      "  const json = pm.response.json();",
+                      "  pm.expect(json.items).to.be.an('array');",
+                      "  pm.expect(json.page).to.eql(0);",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/foods/page?page=0&size=20&q="
+              }
+            },
+            {
+              "name": "Create Food",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Status is 201 Created', function () { pm.response.to.have.status(201); });",
+                      "const json = pm.response.json();",
+                      "pm.test('Created food has id', function () { pm.expect(json.id).to.be.a('string'); });",
+                      "pm.environment.set('foodItemId', json.id);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Postman Banana\",\n  \"brand\": \"Test\",\n  \"kcal\": 89,\n  \"protein\": 1.1,\n  \"carbs\": 22.8,\n  \"fats\": 0.3,\n  \"fiber\": 2.6,\n  \"unit\": \"g\"\n}"
+                },
+                "url": "{{baseUrl}}/api/foods"
+              }
+            },
+            {
+              "name": "Update Food",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Status is 200 OK', function () { pm.response.to.have.status(200); });",
+                      "pm.test('Food name was updated', function () { pm.expect(pm.response.json().name).to.eql('Postman Banana Updated'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Postman Banana Updated\",\n  \"brand\": \"Test\",\n  \"kcal\": 90,\n  \"protein\": 1.2,\n  \"carbs\": 23,\n  \"fats\": 0.3,\n  \"fiber\": 2.6,\n  \"unit\": \"g\"\n}"
+                },
+                "url": "{{baseUrl}}/api/foods/{{foodItemId}}"
+              }
+            },
+            {
+              "name": "Delete Food",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Status is 204 No Content', function () { pm.response.to.have.status(204); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "DELETE",
+                "header": [],
+                "url": "{{baseUrl}}/api/foods/{{foodItemId}}"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Recipes",
+          "item": [
+            {
+              "name": "List Recipes",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Status is 200 OK', function () { pm.response.to.have.status(200); });",
+                      "pm.test('Response is an array', function () { pm.expect(pm.response.json()).to.be.an('array'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/recipes"
+              }
+            },
+            {
+              "name": "Create Recipe",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Status is 201 Created', function () { pm.response.to.have.status(201); });",
+                      "const json = pm.response.json();",
+                      "pm.test('Created recipe has id', function () { pm.expect(json.id).to.be.a('string'); });",
+                      "pm.environment.set('recipeId', json.id);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Postman Smoothie\",\n  \"finalWeight\": 300,\n  \"notes\": \"Backend smoke test recipe\",\n  \"unit\": \"g\",\n  \"ingredients\": [\n    {\n      \"foodItemId\": \"{{foodItemId}}\",\n      \"grams\": 120\n    }\n  ]\n}"
+                },
+                "url": "{{baseUrl}}/api/recipes"
+              }
+            },
+            {
+              "name": "Update Recipe",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Status is 200 OK', function () { pm.response.to.have.status(200); });",
+                      "pm.test('Recipe name was updated', function () { pm.expect(pm.response.json().name).to.eql('Postman Smoothie Updated'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Postman Smoothie Updated\",\n  \"finalWeight\": 320,\n  \"notes\": \"Updated backend smoke test recipe\",\n  \"unit\": \"g\",\n  \"ingredients\": [\n    {\n      \"foodItemId\": \"{{foodItemId}}\",\n      \"grams\": 150\n    }\n  ]\n}"
+                },
+                "url": "{{baseUrl}}/api/recipes/{{recipeId}}"
+              }
+            },
+            {
+              "name": "Delete Recipe",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Status is 204 No Content', function () { pm.response.to.have.status(204); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "DELETE",
+                "header": [],
+                "url": "{{baseUrl}}/api/recipes/{{recipeId}}"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Daily Log",
+          "item": [
+            {
+              "name": "Get Daily Log",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Status is 200 OK', function () { pm.response.to.have.status(200); });",
+                      "pm.test('Daily log has totals', function () { pm.expect(pm.response.json().totals).to.be.an('object'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/log/2026-08-19"
+              }
+            },
+            {
+              "name": "Patch Daily Log",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Status is 200 OK', function () { pm.response.to.have.status(200); });",
+                      "pm.test('Daily log water was updated', function () { pm.expect(pm.response.json().waterMl).to.eql(2500); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"waterMl\": 2500,\n  \"hunger\": 3,\n  \"energy\": 4,\n  \"digestion\": \"normal\"\n}"
+                },
+                "url": "{{baseUrl}}/api/log/2026-08-19"
+              }
+            },
+            {
+              "name": "Log Meal",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Status is 201 Created', function () { pm.response.to.have.status(201); });",
+                      "const json = pm.response.json();",
+                      "pm.test('Meal log has id', function () { pm.expect(json.id).to.be.a('string'); });",
+                      "pm.environment.set('mealLogId', json.id);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"mealType\": \"breakfast\",\n  \"foodItemId\": \"{{foodItemId}}\",\n  \"recipeId\": null,\n  \"grams\": 100,\n  \"date\": \"2026-08-19\"\n}"
+                },
+                "url": "{{baseUrl}}/api/log/meals"
+              }
+            },
+            {
+              "name": "Delete Meal",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Status is 204 No Content', function () { pm.response.to.have.status(204); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "DELETE",
+                "header": [],
+                "url": "{{baseUrl}}/api/log/meals/{{mealLogId}}"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Goals",
+          "item": [
+            {
+              "name": "Get Goals",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Status is 200 OK', function () { pm.response.to.have.status(200); });",
+                      "pm.test('Goals have kcal', function () { pm.expect(pm.response.json().kcal).to.be.a('number'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/goals"
+              }
+            },
+            {
+              "name": "Update Goals",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Status is 200 OK', function () { pm.response.to.have.status(200); });",
+                      "pm.test('Goals were updated', function () { pm.expect(pm.response.json().kcal).to.eql(2200); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"kcal\": 2200,\n  \"maintenanceKcal\": 2500,\n  \"deficitKcal\": 300,\n  \"targetWeight\": 62,\n  \"protein\": 160,\n  \"carbs\": 240,\n  \"fats\": 70,\n  \"water\": 3000,\n  \"fiber\": 30\n}"
+                },
+                "url": "{{baseUrl}}/api/goals"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Week",
+          "item": [
+            {
+              "name": "Get Week",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Status is 200 OK', function () { pm.response.to.have.status(200); });",
+                      "pm.test('Week response is an array', function () { pm.expect(pm.response.json()).to.be.an('array'); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/week?monday=2026-08-17"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Measurements",
+      "item": [
+        {
+          "name": "List Measurements",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Response is an array', function () { pm.expect(pm.response.json()).to.be.an('array'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/measurements"
+          }
+        },
+        {
+          "name": "Create Measurement",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Measurement has id', function () { pm.expect(pm.response.json().id).to.be.a('string'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"date\": \"2026-08-19\",\n  \"weight\": 64.2,\n  \"waist\": 71,\n  \"hips\": 96,\n  \"thigh\": 55,\n  \"arm\": 28,\n  \"underbust\": 78\n}"
+            },
+            "url": "{{baseUrl}}/api/measurements"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Workouts",
+      "item": [
+        {
+          "name": "List Plans",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Response is an array', function () { pm.expect(pm.response.json()).to.be.an('array'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/workout-plans"
+          }
+        },
+        {
+          "name": "Create Plan",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201 Created', function () { pm.response.to.have.status(201); });",
+                  "pm.test('Response is JSON', function () { pm.response.to.be.json; });",
+                  "const json = pm.response.json();",
+                  "pm.test('Create plan returns id and intervals', function () {",
+                  "  pm.expect(json.id).to.be.a('string');",
+                  "  pm.expect(json.intervals).to.have.length(14);",
+                  "});",
+                  "pm.environment.set('workoutPlanId', json.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"CHAI 4K Test\",\n  \"intervals\": [\n    { \"position\": 0, \"activity\": \"EASY_RUN\", \"targetKind\": \"DISTANCE\", \"targetValue\": 700 },\n    { \"position\": 1, \"activity\": \"RUN\", \"targetKind\": \"DISTANCE\", \"targetValue\": 200 },\n    { \"position\": 2, \"activity\": \"WALK\", \"targetKind\": \"DISTANCE\", \"targetValue\": 100 },\n    { \"position\": 3, \"activity\": \"RUN\", \"targetKind\": \"DISTANCE\", \"targetValue\": 300 },\n    { \"position\": 4, \"activity\": \"WALK\", \"targetKind\": \"DISTANCE\", \"targetValue\": 100 },\n    { \"position\": 5, \"activity\": \"RUN\", \"targetKind\": \"DISTANCE\", \"targetValue\": 400 },\n    { \"position\": 6, \"activity\": \"WALK\", \"targetKind\": \"DISTANCE\", \"targetValue\": 100 },\n    { \"position\": 7, \"activity\": \"RUN\", \"targetKind\": \"DISTANCE\", \"targetValue\": 400 },\n    { \"position\": 8, \"activity\": \"WALK\", \"targetKind\": \"DISTANCE\", \"targetValue\": 100 },\n    { \"position\": 9, \"activity\": \"RUN\", \"targetKind\": \"DISTANCE\", \"targetValue\": 300 },\n    { \"position\": 10, \"activity\": \"WALK\", \"targetKind\": \"DISTANCE\", \"targetValue\": 100 },\n    { \"position\": 11, \"activity\": \"RUN\", \"targetKind\": \"DISTANCE\", \"targetValue\": 200 },\n    { \"position\": 12, \"activity\": \"WALK\", \"targetKind\": \"DISTANCE\", \"targetValue\": 100 },\n    { \"position\": 13, \"activity\": \"EASY_RUN\", \"targetKind\": \"DISTANCE\", \"targetValue\": 700 }\n  ]\n}"
+            },
+            "url": "{{baseUrl}}/api/workout-plans"
+          }
+        },
+        {
+          "name": "List Plans After Create",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Created plan is listed', function () {",
+                  "  const ids = pm.response.json().map(plan => plan.id);",
+                  "  pm.expect(ids).to.include(pm.environment.get('workoutPlanId'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/workout-plans"
+          }
+        },
+        {
+          "name": "Update Plan",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Plan name was updated', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.name).to.eql('CHAI 4K Test Updated');",
+                  "  pm.expect(json.intervals).to.have.length(14);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"CHAI 4K Test Updated\",\n  \"intervals\": [\n    { \"position\": 0, \"activity\": \"EASY_RUN\", \"targetKind\": \"DISTANCE\", \"targetValue\": 700 },\n    { \"position\": 1, \"activity\": \"RUN\", \"targetKind\": \"DISTANCE\", \"targetValue\": 200 },\n    { \"position\": 2, \"activity\": \"WALK\", \"targetKind\": \"DISTANCE\", \"targetValue\": 100 },\n    { \"position\": 3, \"activity\": \"RUN\", \"targetKind\": \"DISTANCE\", \"targetValue\": 300 },\n    { \"position\": 4, \"activity\": \"WALK\", \"targetKind\": \"DISTANCE\", \"targetValue\": 100 },\n    { \"position\": 5, \"activity\": \"RUN\", \"targetKind\": \"DISTANCE\", \"targetValue\": 400 },\n    { \"position\": 6, \"activity\": \"WALK\", \"targetKind\": \"DISTANCE\", \"targetValue\": 100 },\n    { \"position\": 7, \"activity\": \"RUN\", \"targetKind\": \"DISTANCE\", \"targetValue\": 400 },\n    { \"position\": 8, \"activity\": \"WALK\", \"targetKind\": \"DISTANCE\", \"targetValue\": 100 },\n    { \"position\": 9, \"activity\": \"RUN\", \"targetKind\": \"DISTANCE\", \"targetValue\": 300 },\n    { \"position\": 10, \"activity\": \"WALK\", \"targetKind\": \"DISTANCE\", \"targetValue\": 100 },\n    { \"position\": 11, \"activity\": \"RUN\", \"targetKind\": \"DISTANCE\", \"targetValue\": 200 },\n    { \"position\": 12, \"activity\": \"WALK\", \"targetKind\": \"DISTANCE\", \"targetValue\": 100 },\n    { \"position\": 13, \"activity\": \"EASY_RUN\", \"targetKind\": \"DISTANCE\", \"targetValue\": 700 }\n  ]\n}"
+            },
+            "url": "{{baseUrl}}/api/workout-plans/{{workoutPlanId}}"
+          }
+        },
+        {
+          "name": "Create Session",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set('localWorkoutSessionId', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201 Created', function () { pm.response.to.have.status(201); });",
+                  "pm.test('Response is JSON', function () { pm.response.to.be.json; });",
+                  "const json = pm.response.json();",
+                  "pm.test('Create session returns id and interval results', function () {",
+                  "  pm.expect(json.id).to.be.a('string');",
+                  "  pm.expect(json.localId).to.eql(pm.environment.get('localWorkoutSessionId'));",
+                  "  pm.expect(json.intervals).to.have.length(14);",
+                  "});",
+                  "pm.environment.set('workoutSessionId', json.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"localId\": \"{{localWorkoutSessionId}}\",\n  \"workoutPlanId\": \"{{workoutPlanId}}\",\n  \"startedAt\": \"2026-08-19T18:00:00\",\n  \"endedAt\": \"2026-08-19T18:32:30\",\n  \"totalDurationSeconds\": 1950,\n  \"totalDistanceMeters\": 3800,\n  \"status\": \"COMPLETED\",\n  \"intervals\": [\n    { \"intervalIndex\": 0, \"activity\": \"EASY_RUN\", \"targetKind\": \"DISTANCE\", \"targetValue\": 700, \"completedDistanceMeters\": 700, \"elapsedSeconds\": 420, \"completed\": true },\n    { \"intervalIndex\": 1, \"activity\": \"RUN\", \"targetKind\": \"DISTANCE\", \"targetValue\": 200, \"completedDistanceMeters\": 200, \"elapsedSeconds\": 70, \"completed\": true },\n    { \"intervalIndex\": 2, \"activity\": \"WALK\", \"targetKind\": \"DISTANCE\", \"targetValue\": 100, \"completedDistanceMeters\": 100, \"elapsedSeconds\": 85, \"completed\": true },\n    { \"intervalIndex\": 3, \"activity\": \"RUN\", \"targetKind\": \"DISTANCE\", \"targetValue\": 300, \"completedDistanceMeters\": 300, \"elapsedSeconds\": 110, \"completed\": true },\n    { \"intervalIndex\": 4, \"activity\": \"WALK\", \"targetKind\": \"DISTANCE\", \"targetValue\": 100, \"completedDistanceMeters\": 100, \"elapsedSeconds\": 90, \"completed\": true },\n    { \"intervalIndex\": 5, \"activity\": \"RUN\", \"targetKind\": \"DISTANCE\", \"targetValue\": 400, \"completedDistanceMeters\": 400, \"elapsedSeconds\": 155, \"completed\": true },\n    { \"intervalIndex\": 6, \"activity\": \"WALK\", \"targetKind\": \"DISTANCE\", \"targetValue\": 100, \"completedDistanceMeters\": 100, \"elapsedSeconds\": 95, \"completed\": true },\n    { \"intervalIndex\": 7, \"activity\": \"RUN\", \"targetKind\": \"DISTANCE\", \"targetValue\": 400, \"completedDistanceMeters\": 400, \"elapsedSeconds\": 155, \"completed\": true },\n    { \"intervalIndex\": 8, \"activity\": \"WALK\", \"targetKind\": \"DISTANCE\", \"targetValue\": 100, \"completedDistanceMeters\": 100, \"elapsedSeconds\": 95, \"completed\": true },\n    { \"intervalIndex\": 9, \"activity\": \"RUN\", \"targetKind\": \"DISTANCE\", \"targetValue\": 300, \"completedDistanceMeters\": 300, \"elapsedSeconds\": 112, \"completed\": true },\n    { \"intervalIndex\": 10, \"activity\": \"WALK\", \"targetKind\": \"DISTANCE\", \"targetValue\": 100, \"completedDistanceMeters\": 100, \"elapsedSeconds\": 88, \"completed\": true },\n    { \"intervalIndex\": 11, \"activity\": \"RUN\", \"targetKind\": \"DISTANCE\", \"targetValue\": 200, \"completedDistanceMeters\": 200, \"elapsedSeconds\": 72, \"completed\": true },\n    { \"intervalIndex\": 12, \"activity\": \"WALK\", \"targetKind\": \"DISTANCE\", \"targetValue\": 100, \"completedDistanceMeters\": 100, \"elapsedSeconds\": 88, \"completed\": true },\n    { \"intervalIndex\": 13, \"activity\": \"EASY_RUN\", \"targetKind\": \"DISTANCE\", \"targetValue\": 700, \"completedDistanceMeters\": 700, \"elapsedSeconds\": 415, \"completed\": true }\n  ]\n}"
+            },
+            "url": "{{baseUrl}}/api/workout-sessions"
+          }
+        },
+        {
+          "name": "Retry Same Session",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201 Created per current controller contract', function () { pm.response.to.have.status(201); });",
+                  "const json = pm.response.json();",
+                  "pm.test('Retry returns existing session id', function () {",
+                  "  pm.expect(json.id).to.eql(pm.environment.get('workoutSessionId'));",
+                  "  pm.expect(json.localId).to.eql(pm.environment.get('localWorkoutSessionId'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"localId\": \"{{localWorkoutSessionId}}\",\n  \"workoutPlanId\": \"{{workoutPlanId}}\",\n  \"startedAt\": \"2026-08-19T18:00:00\",\n  \"endedAt\": \"2026-08-19T18:32:30\",\n  \"totalDurationSeconds\": 1950,\n  \"totalDistanceMeters\": 3800,\n  \"status\": \"COMPLETED\",\n  \"intervals\": [\n    { \"intervalIndex\": 0, \"activity\": \"EASY_RUN\", \"targetKind\": \"DISTANCE\", \"targetValue\": 700, \"completedDistanceMeters\": 700, \"elapsedSeconds\": 420, \"completed\": true },\n    { \"intervalIndex\": 1, \"activity\": \"RUN\", \"targetKind\": \"DISTANCE\", \"targetValue\": 200, \"completedDistanceMeters\": 200, \"elapsedSeconds\": 70, \"completed\": true },\n    { \"intervalIndex\": 2, \"activity\": \"WALK\", \"targetKind\": \"DISTANCE\", \"targetValue\": 100, \"completedDistanceMeters\": 100, \"elapsedSeconds\": 85, \"completed\": true },\n    { \"intervalIndex\": 3, \"activity\": \"RUN\", \"targetKind\": \"DISTANCE\", \"targetValue\": 300, \"completedDistanceMeters\": 300, \"elapsedSeconds\": 110, \"completed\": true },\n    { \"intervalIndex\": 4, \"activity\": \"WALK\", \"targetKind\": \"DISTANCE\", \"targetValue\": 100, \"completedDistanceMeters\": 100, \"elapsedSeconds\": 90, \"completed\": true },\n    { \"intervalIndex\": 5, \"activity\": \"RUN\", \"targetKind\": \"DISTANCE\", \"targetValue\": 400, \"completedDistanceMeters\": 400, \"elapsedSeconds\": 155, \"completed\": true },\n    { \"intervalIndex\": 6, \"activity\": \"WALK\", \"targetKind\": \"DISTANCE\", \"targetValue\": 100, \"completedDistanceMeters\": 100, \"elapsedSeconds\": 95, \"completed\": true },\n    { \"intervalIndex\": 7, \"activity\": \"RUN\", \"targetKind\": \"DISTANCE\", \"targetValue\": 400, \"completedDistanceMeters\": 400, \"elapsedSeconds\": 155, \"completed\": true },\n    { \"intervalIndex\": 8, \"activity\": \"WALK\", \"targetKind\": \"DISTANCE\", \"targetValue\": 100, \"completedDistanceMeters\": 100, \"elapsedSeconds\": 95, \"completed\": true },\n    { \"intervalIndex\": 9, \"activity\": \"RUN\", \"targetKind\": \"DISTANCE\", \"targetValue\": 300, \"completedDistanceMeters\": 300, \"elapsedSeconds\": 112, \"completed\": true },\n    { \"intervalIndex\": 10, \"activity\": \"WALK\", \"targetKind\": \"DISTANCE\", \"targetValue\": 100, \"completedDistanceMeters\": 100, \"elapsedSeconds\": 88, \"completed\": true },\n    { \"intervalIndex\": 11, \"activity\": \"RUN\", \"targetKind\": \"DISTANCE\", \"targetValue\": 200, \"completedDistanceMeters\": 200, \"elapsedSeconds\": 72, \"completed\": true },\n    { \"intervalIndex\": 12, \"activity\": \"WALK\", \"targetKind\": \"DISTANCE\", \"targetValue\": 100, \"completedDistanceMeters\": 100, \"elapsedSeconds\": 88, \"completed\": true },\n    { \"intervalIndex\": 13, \"activity\": \"EASY_RUN\", \"targetKind\": \"DISTANCE\", \"targetValue\": 700, \"completedDistanceMeters\": 700, \"elapsedSeconds\": 415, \"completed\": true }\n  ]\n}"
+            },
+            "url": "{{baseUrl}}/api/workout-sessions"
+          }
+        },
+        {
+          "name": "List Sessions",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Created session is listed once', function () {",
+                  "  const matches = pm.response.json().filter(session => session.localId === pm.environment.get('localWorkoutSessionId'));",
+                  "  pm.expect(matches).to.have.length(1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/workout-sessions"
+          }
+        },
+        {
+          "name": "Session Detail",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Detail matches saved session id', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.id).to.eql(pm.environment.get('workoutSessionId'));",
+                  "  pm.expect(json.intervals).to.have.length(14);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/workout-sessions/{{workoutSessionId}}"
+          }
+        },
+        {
+          "name": "Archive Plan",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 204 No Content', function () { pm.response.to.have.status(204); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/workout-plans/{{workoutPlanId}}"
+          }
+        }
+      ]
+    }
+  ]
+}

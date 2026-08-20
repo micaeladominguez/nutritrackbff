@@ -181,3 +181,93 @@ data class WeekDayResponse(
     val weight: Double?,
     val isToday: Boolean
 )
+
+// ── Workout Plans ────────────────────────────────────────────────────
+
+data class WorkoutIntervalRequest(
+    val position: Int,
+    val activity: String,
+    val targetKind: String,
+    val targetValue: Double
+)
+
+data class WorkoutPlanRequest(
+    val name: String,
+    val intervals: List<WorkoutIntervalRequest>
+)
+
+data class WorkoutIntervalResponse(
+    val id: UUID,
+    val position: Int,
+    val activity: String,
+    val targetKind: String,
+    val targetValue: Double
+)
+
+data class WorkoutPlanResponse(
+    val id: UUID,
+    val name: String,
+    val createdAt: LocalDateTime,
+    val updatedAt: LocalDateTime,
+    val archivedAt: LocalDateTime?,
+    val intervals: List<WorkoutIntervalResponse>
+)
+
+// ── Workout Sessions ─────────────────────────────────────────────────
+
+data class WorkoutIntervalResultRequest(
+    val intervalIndex: Int,
+    val activity: String,
+    val targetKind: String,
+    val targetValue: Double,
+    val completedDistanceMeters: Double,
+    val elapsedSeconds: Double,
+    val completed: Boolean
+)
+
+data class WorkoutSessionRequest(
+    val localId: UUID,
+    val workoutPlanId: UUID? = null,
+    val startedAt: LocalDateTime,
+    val endedAt: LocalDateTime,
+    val totalDurationSeconds: Double,
+    val totalDistanceMeters: Double,
+    val status: String,
+    val intervals: List<WorkoutIntervalResultRequest>
+)
+
+data class WorkoutIntervalResultResponse(
+    val id: UUID,
+    val intervalIndex: Int,
+    val activity: String,
+    val targetKind: String,
+    val targetValue: Double,
+    val completedDistanceMeters: Double,
+    val elapsedSeconds: Double,
+    val completed: Boolean
+)
+
+data class WorkoutSessionSummaryResponse(
+    val id: UUID,
+    val localId: UUID,
+    val workoutPlanId: UUID?,
+    val startedAt: LocalDateTime,
+    val endedAt: LocalDateTime,
+    val totalDurationSeconds: Double,
+    val totalDistanceMeters: Double,
+    val status: String,
+    val createdAt: LocalDateTime
+)
+
+data class WorkoutSessionResponse(
+    val id: UUID,
+    val localId: UUID,
+    val workoutPlanId: UUID?,
+    val startedAt: LocalDateTime,
+    val endedAt: LocalDateTime,
+    val totalDurationSeconds: Double,
+    val totalDistanceMeters: Double,
+    val status: String,
+    val createdAt: LocalDateTime,
+    val intervals: List<WorkoutIntervalResultResponse>
+)

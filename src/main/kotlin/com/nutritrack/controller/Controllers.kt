@@ -159,6 +159,51 @@ class WeekController(private val weekService: WeekService) {
     }
 }
 
+// ── Workout Plans ────────────────────────────────────────────────────
+
+@RestController
+@RequestMapping("/api/workout-plans")
+class WorkoutPlanController(private val workoutPlanService: WorkoutPlanService) {
+
+    @GetMapping
+    fun getAll(): List<WorkoutPlanResponse> =
+        workoutPlanService.getAll(currentUserId())
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    fun create(@RequestBody req: WorkoutPlanRequest): WorkoutPlanResponse =
+        workoutPlanService.create(currentUserId(), req)
+
+    @PutMapping("/{id}")
+    fun update(@PathVariable id: UUID, @RequestBody req: WorkoutPlanRequest): WorkoutPlanResponse =
+        workoutPlanService.update(currentUserId(), id, req)
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    fun archive(@PathVariable id: UUID) =
+        workoutPlanService.archive(currentUserId(), id)
+}
+
+// ── Workout Sessions ─────────────────────────────────────────────────
+
+@RestController
+@RequestMapping("/api/workout-sessions")
+class WorkoutSessionController(private val workoutSessionService: WorkoutSessionService) {
+
+    @GetMapping
+    fun getAll(): List<WorkoutSessionSummaryResponse> =
+        workoutSessionService.getAll(currentUserId())
+
+    @GetMapping("/{id}")
+    fun get(@PathVariable id: UUID): WorkoutSessionResponse =
+        workoutSessionService.get(currentUserId(), id)
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    fun create(@RequestBody req: WorkoutSessionRequest): WorkoutSessionResponse =
+        workoutSessionService.create(currentUserId(), req)
+}
+
 // ── Global exception handler ──────────────────────────────────────────
 
 @RestControllerAdvice
