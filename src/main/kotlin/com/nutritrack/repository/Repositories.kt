@@ -63,6 +63,12 @@ interface UserGoalsRepository : JpaRepository<UserGoals, UUID> {
 }
 
 @Repository
+interface UserGoalHistoryRepository : JpaRepository<UserGoalHistory, UUID> {
+    fun findByUserIdAndEffectiveDate(userId: UUID, effectiveDate: LocalDate): UserGoalHistory?
+    fun findTopByUserIdAndEffectiveDateLessThanEqualOrderByEffectiveDateDesc(userId: UUID, effectiveDate: LocalDate): UserGoalHistory?
+}
+
+@Repository
 interface WorkoutPlanRepository : JpaRepository<WorkoutPlan, UUID> {
     fun findByUserIdAndArchivedAtIsNullOrderByUpdatedAtDesc(userId: UUID): List<WorkoutPlan>
     fun findByIdAndUserIdAndArchivedAtIsNull(id: UUID, userId: UUID): WorkoutPlan?

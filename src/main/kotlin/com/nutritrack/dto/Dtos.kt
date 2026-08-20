@@ -148,6 +148,7 @@ data class MeasurementResponse(
 // ── Goals ─────────────────────────────────────────────────────────────
 
 data class GoalsRequest(
+    val effectiveDate: LocalDate? = null,
     val kcal: Double,
     val maintenanceKcal: Double? = null,
     val deficitKcal: Double? = null,
@@ -160,6 +161,7 @@ data class GoalsRequest(
 )
 
 data class GoalsResponse(
+    val effectiveDate: LocalDate?,
     val kcal: Double,
     val maintenanceKcal: Double?,
     val deficitKcal: Double?,

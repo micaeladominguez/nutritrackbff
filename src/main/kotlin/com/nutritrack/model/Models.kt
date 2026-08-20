@@ -115,6 +115,33 @@ data class UserGoals(
     @Column(name = "updated_at") var updatedAt: LocalDateTime = LocalDateTime.now()
 )
 
+@Entity
+@Table(
+    name = "user_goal_history",
+    uniqueConstraints = [
+        UniqueConstraint(
+            name = "uk_user_goal_history_user_effective_date",
+            columnNames = ["user_id", "effective_date"]
+        )
+    ]
+)
+data class UserGoalHistory(
+    @Id @GeneratedValue val id: UUID = UUID.randomUUID(),
+    @Column(name = "user_id", nullable = false) val userId: UUID,
+    @Column(name = "effective_date", nullable = false) val effectiveDate: LocalDate,
+    var kcal: Double,
+    @Column(name = "maintenance_kcal") var maintenanceKcal: Double? = null,
+    @Column(name = "deficit_kcal") var deficitKcal: Double? = null,
+    @Column(name = "target_weight") var targetWeight: Double? = null,
+    var protein: Double,
+    var carbs: Double,
+    var fats: Double,
+    var water: Double,
+    var fiber: Double,
+    @Column(name = "created_at") val createdAt: LocalDateTime = LocalDateTime.now(),
+    @Column(name = "updated_at") var updatedAt: LocalDateTime = LocalDateTime.now()
+)
+
 enum class WorkoutActivity {
     RUN,
     WALK,

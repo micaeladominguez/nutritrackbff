@@ -323,27 +323,76 @@ class MeasurementService(private val repo: MeasurementRepository) {
 // ── Goals Service ─────────────────────────────────────────────────────
 
 @Service
-class GoalsService(private val repo: UserGoalsRepository) {
+class GoalsService(
+    private val repo: UserGoalsRepository,
+    private val historyRepo: UserGoalHistoryRepository
+) {
 
-    fun get(userId: UUID): GoalsResponse {
+    fun get(userId: UUID, date: LocalDate? = null): GoalsResponse {
+        val effectiveDate = date ?: LocalDate.now()
+        val history = historyRepo.findTopByUserIdAndEffectiveDateLessThanEqualOrderByEffectiveDateDesc(userId, effectiveDate)
+
+        if (history != null) {
+            return history.toResponse()
+        }
+
         val goals = repo.findByUserId(userId) ?: UserGoals(userId = userId)
-        return goals.toResponse()
+        return goals.toResponse(effectiveDate = null)
     }
 
     @Transactional
     fun update(userId: UUID, req: GoalsRequest): GoalsResponse {
+        validate(req)
+
+        val effectiveDate = req.effectiveDate ?: LocalDate.now()
         val goals = repo.findByUserId(userId) ?: repo.save(UserGoals(userId = userId))
         goals.apply {
             kcal = req.kcal; maintenanceKcal = req.maintenanceKcal
             deficitKcal = req.deficitKcal; targetWeight = req.targetWeight
             protein = req.protein; carbs = req.carbs
             fats = req.fats; water = req.water; fiber = req.fiber
+            updatedAt = LocalDateTime.now()
         }
-        return repo.save(goals).toResponse()
+
+        val history = historyRepo.findByUserIdAndEffectiveDate(userId, effectiveDate)
+            ?: UserGoalHistory(
+                userId = userId,
+                effectiveDate = effectiveDate,
+                kcal = req.kcal,
+                protein = req.protein,
+                carbs = req.carbs,
+                fats = req.fats,
+                water = req.water,
+                fiber = req.fiber
+            )
+
+        history.apply {
+            kcal = req.kcal; maintenanceKcal = req.maintenanceKcal
+            deficitKcal = req.deficitKcal; targetWeight = req.targetWeight
+            protein = req.protein; carbs = req.carbs
+            fats = req.fats; water = req.water; fiber = req.fiber
+            updatedAt = LocalDateTime.now()
+        }
+
+        repo.save(goals)
+        return historyRepo.save(history).toResponse()
     }
 
-    private fun UserGoals.toResponse() = GoalsResponse(
-        kcal, maintenanceKcal, deficitKcal, targetWeight, protein, carbs, fats, water, fiber
+    private fun validate(req: GoalsRequest) {
+        require(req.kcal > 0) { "Calories must be greater than zero" }
+        require(req.protein >= 0) { "Protein must be non-negative" }
+        require(req.carbs >= 0) { "Carbs must be non-negative" }
+        require(req.fats >= 0) { "Fats must be non-negative" }
+        require(req.water >= 0) { "Water must be non-negative" }
+        require(req.fiber >= 0) { "Fiber must be non-negative" }
+    }
+
+    private fun UserGoals.toResponse(effectiveDate: LocalDate?) = GoalsResponse(
+        effectiveDate, kcal, maintenanceKcal, deficitKcal, targetWeight, protein, carbs, fats, water, fiber
+    )
+
+    private fun UserGoalHistory.toResponse() = GoalsResponse(
+        effectiveDate, kcal, maintenanceKcal, deficitKcal, targetWeight, protein, carbs, fats, water, fiber
     )
 }
 

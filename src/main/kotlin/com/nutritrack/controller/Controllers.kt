@@ -134,7 +134,11 @@ class MeasurementController(private val measurementService: MeasurementService) 
 class GoalsController(private val goalsService: GoalsService) {
 
     @GetMapping
-    fun get(): GoalsResponse = goalsService.get(currentUserId())
+    fun get(
+        @RequestParam(required = false)
+        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+        date: LocalDate?
+    ): GoalsResponse = goalsService.get(currentUserId(), date)
 
     @PutMapping
     fun update(@RequestBody req: GoalsRequest): GoalsResponse =
