@@ -3,6 +3,7 @@ package com.nutritrack.controller
 import com.nutritrack.dto.*
 import com.nutritrack.security.currentUserId
 import com.nutritrack.service.*
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.format.annotation.DateTimeFormat
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
@@ -145,6 +146,32 @@ class GoalsController(private val goalsService: GoalsService) {
         goalsService.update(currentUserId(), req)
 }
 
+@RestController
+@RequestMapping("/api/goals/periods")
+class NutritionGoalPeriodController(private val nutritionGoalPeriodService: NutritionGoalPeriodService) {
+
+    @GetMapping
+    fun getAll(): List<NutritionGoalPeriodResponse> =
+        nutritionGoalPeriodService.getAll(currentUserId())
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    fun create(@RequestBody req: NutritionGoalPeriodRequest): NutritionGoalPeriodResponse =
+        nutritionGoalPeriodService.create(currentUserId(), req)
+
+    @PutMapping("/{id}")
+    fun update(
+        @PathVariable id: UUID,
+        @RequestBody req: NutritionGoalPeriodRequest
+    ): NutritionGoalPeriodResponse =
+        nutritionGoalPeriodService.update(currentUserId(), id, req)
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    fun delete(@PathVariable id: UUID) =
+        nutritionGoalPeriodService.delete(currentUserId(), id)
+}
+
 // ── Week ──────────────────────────────────────────────────────────────
 
 @RestController
@@ -220,6 +247,18 @@ class GlobalExceptionHandler {
     @ExceptionHandler(IllegalArgumentException::class)
     fun handleBadRequest(e: IllegalArgumentException): ResponseEntity<Map<String, String>> =
         ResponseEntity.status(HttpStatus.BAD_REQUEST).body(mapOf("error" to (e.message ?: "Bad request")))
+
+    @ExceptionHandler(DataIntegrityViolationException::class)
+    fun handleDataIntegrity(e: DataIntegrityViolationException): ResponseEntity<Map<String, String>> {
+        val message = e.mostSpecificCause.message.orEmpty()
+        val error = if (message.contains("excl_nutrition_goal_periods_user_date_overlap")) {
+            "Este período se pisa con otro período nutricional."
+        } else {
+            "No se pudo guardar porque los datos no cumplen una restricción."
+        }
+
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(mapOf("error" to error))
+    }
 
     @ExceptionHandler(Exception::class)
     fun handleGeneric(e: Exception): ResponseEntity<Map<String, String>> =

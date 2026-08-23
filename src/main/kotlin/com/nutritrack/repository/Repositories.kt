@@ -69,6 +69,37 @@ interface UserGoalHistoryRepository : JpaRepository<UserGoalHistory, UUID> {
 }
 
 @Repository
+interface NutritionGoalPeriodRepository : JpaRepository<NutritionGoalPeriod, UUID> {
+    fun findByUserIdOrderByStartDateDesc(userId: UUID): List<NutritionGoalPeriod>
+    fun findByIdAndUserId(id: UUID, userId: UUID): NutritionGoalPeriod?
+
+    @Query("""
+        SELECT p FROM NutritionGoalPeriod p
+        WHERE p.userId = :userId
+          AND p.startDate <= :endDate
+          AND p.endDate >= :startDate
+        ORDER BY p.startDate
+    """)
+    fun findOverlapping(userId: UUID, startDate: LocalDate, endDate: LocalDate): List<NutritionGoalPeriod>
+
+    @Query("""
+        SELECT p FROM NutritionGoalPeriod p
+        WHERE p.userId = :userId
+          AND p.id <> :excludedId
+          AND p.startDate <= :endDate
+          AND p.endDate >= :startDate
+        ORDER BY p.startDate
+    """)
+    fun findOverlappingExcluding(userId: UUID, startDate: LocalDate, endDate: LocalDate, excludedId: UUID): List<NutritionGoalPeriod>
+
+    fun findTopByUserIdAndStartDateLessThanEqualAndEndDateGreaterThanEqualOrderByStartDateDesc(
+        userId: UUID,
+        startDate: LocalDate,
+        endDate: LocalDate
+    ): NutritionGoalPeriod?
+}
+
+@Repository
 interface WorkoutPlanRepository : JpaRepository<WorkoutPlan, UUID> {
     fun findByUserIdAndArchivedAtIsNullOrderByUpdatedAtDesc(userId: UUID): List<WorkoutPlan>
     fun findByIdAndUserIdAndArchivedAtIsNull(id: UUID, userId: UUID): WorkoutPlan?

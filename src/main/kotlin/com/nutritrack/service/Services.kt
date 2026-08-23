@@ -325,11 +325,23 @@ class MeasurementService(private val repo: MeasurementRepository) {
 @Service
 class GoalsService(
     private val repo: UserGoalsRepository,
-    private val historyRepo: UserGoalHistoryRepository
+    private val historyRepo: UserGoalHistoryRepository,
+    private val periodRepo: NutritionGoalPeriodRepository
 ) {
 
     fun get(userId: UUID, date: LocalDate? = null): GoalsResponse {
         val effectiveDate = date ?: LocalDate.now()
+        val period = periodRepo
+            .findTopByUserIdAndStartDateLessThanEqualAndEndDateGreaterThanEqualOrderByStartDateDesc(
+                userId,
+                effectiveDate,
+                effectiveDate
+            )
+
+        if (period != null) {
+            return period.toGoalsResponse(effectiveDate)
+        }
+
         val history = historyRepo.findTopByUserIdAndEffectiveDateLessThanEqualOrderByEffectiveDateDesc(userId, effectiveDate)
 
         if (history != null) {
@@ -394,7 +406,208 @@ class GoalsService(
     private fun UserGoalHistory.toResponse() = GoalsResponse(
         effectiveDate, kcal, maintenanceKcal, deficitKcal, targetWeight, protein, carbs, fats, water, fiber
     )
+
+    private fun NutritionGoalPeriod.toGoalsResponse(effectiveDate: LocalDate): GoalsResponse {
+        val training = goalValuesFor(DAY_TYPE_TRAINING)
+        val base = goalValuesFor(DAY_TYPE_BASE)
+        val trainingDays = dayType(DAY_TYPE_TRAINING)
+            ?.weekdays
+            ?.split(",")
+            ?.mapNotNull { it.toIntOrNull() }
+            ?.toSet()
+            ?: emptySet()
+        val values = if (trainingDays.contains(effectiveDate.dayOfWeek.value)) training else base
+
+        return values.toGoalsResponse(effectiveDate)
+    }
+
+    private fun GoalValuesResponse.toGoalsResponse(effectiveDate: LocalDate) = GoalsResponse(
+        effectiveDate, kcal, maintenanceKcal, deficitKcal, targetWeight, protein, carbs, fats, water, fiber
+    )
 }
+
+@Service
+class NutritionGoalPeriodService(
+    private val repo: NutritionGoalPeriodRepository
+) {
+
+    fun getAll(userId: UUID): List<NutritionGoalPeriodResponse> =
+        repo.findByUserIdOrderByStartDateDesc(userId).map { it.toResponse() }
+
+    @Transactional
+    fun create(userId: UUID, req: NutritionGoalPeriodRequest): NutritionGoalPeriodResponse {
+        validate(req)
+        assertNoOverlap(userId, req.startDate, req.endDate)
+
+        val period = NutritionGoalPeriod(
+            userId = userId,
+            name = req.name.trim(),
+            startDate = req.startDate,
+            endDate = req.endDate
+        )
+        period.applyGoalValues(req)
+
+        return repo.save(period).toResponse()
+    }
+
+    @Transactional
+    fun update(userId: UUID, id: UUID, req: NutritionGoalPeriodRequest): NutritionGoalPeriodResponse {
+        validate(req)
+        val period = repo.findByIdAndUserId(id, userId)
+            ?: throw NoSuchElementException("Nutrition goal period not found")
+
+        assertNoOverlap(userId, req.startDate, req.endDate, excludedId = id)
+
+        period.applyRequest(req)
+        return repo.save(period).toResponse()
+    }
+
+    @Transactional
+    fun delete(userId: UUID, id: UUID) {
+        val period = repo.findByIdAndUserId(id, userId)
+            ?: throw NoSuchElementException("Nutrition goal period not found")
+
+        repo.delete(period)
+    }
+
+    private fun validate(req: NutritionGoalPeriodRequest) {
+        require(req.name.isNotBlank()) { "Period name is required" }
+        require(!req.endDate.isBefore(req.startDate)) { "Period endDate must be on or after startDate" }
+        validate(req.training)
+        validate(req.base)
+
+        val invalidWeekday = req.trainingWeekdays.firstOrNull { it !in 1..7 }
+        require(invalidWeekday == null) { "trainingWeekdays must contain values from 1 to 7" }
+    }
+
+    private fun validate(values: GoalValuesRequest) {
+        require(values.kcal > 0) { "Calories must be greater than zero" }
+        require(values.protein >= 0) { "Protein must be non-negative" }
+        require(values.carbs >= 0) { "Carbs must be non-negative" }
+        require(values.fats >= 0) { "Fats must be non-negative" }
+        require(values.water >= 0) { "Water must be non-negative" }
+        require(values.fiber >= 0) { "Fiber must be non-negative" }
+    }
+
+    private fun assertNoOverlap(userId: UUID, startDate: LocalDate, endDate: LocalDate, excludedId: UUID? = null) {
+        val overlaps = if (excludedId == null) {
+            repo.findOverlapping(userId, startDate, endDate)
+        } else {
+            repo.findOverlappingExcluding(userId, startDate, endDate, excludedId)
+        }
+
+        if (overlaps.isNotEmpty()) {
+            val period = overlaps.first()
+            throw IllegalArgumentException(
+                "Este período se pisa con ${period.name} (${period.startDate} al ${period.endDate})."
+            )
+        }
+    }
+
+    private fun NutritionGoalPeriod.applyRequest(req: NutritionGoalPeriodRequest) {
+        name = req.name.trim()
+        startDate = req.startDate
+        endDate = req.endDate
+        applyGoalValues(req)
+        updatedAt = LocalDateTime.now()
+    }
+
+    private fun NutritionGoalPeriod.applyGoalValues(req: NutritionGoalPeriodRequest) {
+        dayTypes.clear()
+        dayTypes.add(goalDayType(DAY_TYPE_TRAINING, req.trainingWeekdays.normalizedWeekdays(), req.training))
+        dayTypes.add(goalDayType(DAY_TYPE_BASE, "", req.base))
+    }
+
+    private fun NutritionGoalPeriod.goalDayType(
+        type: String,
+        weekdays: String,
+        values: GoalValuesRequest
+    ): NutritionGoalDayTypeConfig {
+        val dayType = NutritionGoalDayTypeConfig(
+            period = this,
+            type = type,
+            weekdays = weekdays
+        )
+        dayType.values.addAll(values.toGoalValues(dayType))
+        return dayType
+    }
+
+    private fun GoalValuesRequest.toGoalValues(dayType: NutritionGoalDayTypeConfig): List<NutritionGoalValue> =
+        buildList {
+            add(dayType.goalValue(KEY_KCAL, kcal, UNIT_KCAL))
+            maintenanceKcal?.let { add(dayType.goalValue(KEY_MAINTENANCE_KCAL, it, UNIT_KCAL)) }
+            deficitKcal?.let { add(dayType.goalValue(KEY_DEFICIT_KCAL, it, UNIT_KCAL)) }
+            targetWeight?.let { add(dayType.goalValue(KEY_TARGET_WEIGHT, it, UNIT_KG)) }
+            add(dayType.goalValue(KEY_PROTEIN, protein, UNIT_G))
+            add(dayType.goalValue(KEY_CARBS, carbs, UNIT_G))
+            add(dayType.goalValue(KEY_FATS, fats, UNIT_G))
+            add(dayType.goalValue(KEY_WATER, water, UNIT_ML))
+            add(dayType.goalValue(KEY_FIBER, fiber, UNIT_G))
+        }
+
+    private fun NutritionGoalDayTypeConfig.goalValue(key: String, value: Double, unit: String) =
+        NutritionGoalValue(dayType = this, key = key, value = value, unit = unit)
+
+    private fun NutritionGoalPeriod.toResponse() = NutritionGoalPeriodResponse(
+        id = id,
+        name = name,
+        startDate = startDate,
+        endDate = endDate,
+        trainingWeekdays = dayType(DAY_TYPE_TRAINING)
+            ?.weekdays
+            ?.split(",")
+            ?.mapNotNull { it.toIntOrNull() }
+            ?: emptyList(),
+        training = goalValuesFor(DAY_TYPE_TRAINING),
+        base = goalValuesFor(DAY_TYPE_BASE)
+    )
+
+    private fun List<Int>.normalizedWeekdays(): String =
+        distinct()
+            .sorted()
+            .joinToString(",")
+}
+
+private const val DAY_TYPE_TRAINING = "training"
+private const val DAY_TYPE_BASE = "base"
+private const val KEY_KCAL = "kcal"
+private const val KEY_MAINTENANCE_KCAL = "maintenance_kcal"
+private const val KEY_DEFICIT_KCAL = "deficit_kcal"
+private const val KEY_TARGET_WEIGHT = "target_weight"
+private const val KEY_PROTEIN = "protein"
+private const val KEY_CARBS = "carbs"
+private const val KEY_FATS = "fats"
+private const val KEY_WATER = "water"
+private const val KEY_FIBER = "fiber"
+private const val UNIT_KCAL = "kcal"
+private const val UNIT_G = "g"
+private const val UNIT_ML = "ml"
+private const val UNIT_KG = "kg"
+
+private fun NutritionGoalPeriod.dayType(type: String): NutritionGoalDayTypeConfig? =
+    dayTypes.firstOrNull { it.type == type }
+
+private fun NutritionGoalPeriod.goalValuesFor(type: String): GoalValuesResponse {
+    val values = dayType(type)
+        ?.values
+        ?.associate { it.key to it.value }
+        ?: emptyMap()
+
+    return GoalValuesResponse(
+        kcal = values.requiredGoalValue(KEY_KCAL, type),
+        maintenanceKcal = values[KEY_MAINTENANCE_KCAL],
+        deficitKcal = values[KEY_DEFICIT_KCAL],
+        targetWeight = values[KEY_TARGET_WEIGHT],
+        protein = values.requiredGoalValue(KEY_PROTEIN, type),
+        carbs = values.requiredGoalValue(KEY_CARBS, type),
+        fats = values.requiredGoalValue(KEY_FATS, type),
+        water = values.requiredGoalValue(KEY_WATER, type),
+        fiber = values.requiredGoalValue(KEY_FIBER, type)
+    )
+}
+
+private fun Map<String, Double>.requiredGoalValue(key: String, type: String): Double =
+    this[key] ?: throw IllegalStateException("Nutrition goal period is missing $key for $type")
 
 // ── Week Service ──────────────────────────────────────────────────────
 

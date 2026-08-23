@@ -3,6 +3,7 @@ package com.nutritrack.service
 import com.nutritrack.dto.GoalsRequest
 import com.nutritrack.model.UserGoalHistory
 import com.nutritrack.model.UserGoals
+import com.nutritrack.repository.NutritionGoalPeriodRepository
 import com.nutritrack.repository.UserGoalHistoryRepository
 import com.nutritrack.repository.UserGoalsRepository
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -18,7 +19,8 @@ import java.util.UUID
 class GoalsServiceTest {
     private val repo: UserGoalsRepository = mock(UserGoalsRepository::class.java)
     private val historyRepo: UserGoalHistoryRepository = mock(UserGoalHistoryRepository::class.java)
-    private val service = GoalsService(repo, historyRepo)
+    private val periodRepo: NutritionGoalPeriodRepository = mock(NutritionGoalPeriodRepository::class.java)
+    private val service = GoalsService(repo, historyRepo, periodRepo)
 
     @Test
     fun `gets goal history effective for selected date`() {

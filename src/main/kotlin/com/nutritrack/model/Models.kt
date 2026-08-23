@@ -142,6 +142,65 @@ data class UserGoalHistory(
     @Column(name = "updated_at") var updatedAt: LocalDateTime = LocalDateTime.now()
 )
 
+@Entity
+@Table(name = "nutrition_goal_periods")
+data class NutritionGoalPeriod(
+    @Id @GeneratedValue val id: UUID = UUID.randomUUID(),
+    @Column(name = "user_id", nullable = false) val userId: UUID,
+    @Column(nullable = false) var name: String,
+    @Column(name = "start_date", nullable = false) var startDate: LocalDate,
+    @Column(name = "end_date", nullable = false) var endDate: LocalDate,
+    @Column(name = "created_at") val createdAt: LocalDateTime = LocalDateTime.now(),
+    @Column(name = "updated_at") var updatedAt: LocalDateTime = LocalDateTime.now(),
+    @OneToMany(mappedBy = "period", cascade = [CascadeType.ALL], orphanRemoval = true, fetch = FetchType.EAGER)
+    val dayTypes: MutableList<NutritionGoalDayTypeConfig> = mutableListOf()
+)
+
+@Entity
+@Table(
+    name = "nutrition_goal_day_types",
+    uniqueConstraints = [
+        UniqueConstraint(
+            name = "uk_nutrition_goal_day_types_period_type",
+            columnNames = ["period_id", "type"]
+        )
+    ]
+)
+data class NutritionGoalDayTypeConfig(
+    @Id @GeneratedValue val id: UUID = UUID.randomUUID(),
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "period_id", nullable = false)
+    val period: NutritionGoalPeriod,
+    @Column(nullable = false) var type: String,
+    @Column(nullable = false) var weekdays: String = "",
+    @Column(name = "created_at") val createdAt: LocalDateTime = LocalDateTime.now(),
+    @Column(name = "updated_at") var updatedAt: LocalDateTime = LocalDateTime.now(),
+    @OneToMany(mappedBy = "dayType", cascade = [CascadeType.ALL], orphanRemoval = true, fetch = FetchType.EAGER)
+    val values: MutableList<NutritionGoalValue> = mutableListOf()
+)
+
+@Entity
+@Table(
+    name = "nutrition_goal_values",
+    uniqueConstraints = [
+        UniqueConstraint(
+            name = "uk_nutrition_goal_values_day_type_key",
+            columnNames = ["day_type_id", "key"]
+        )
+    ]
+)
+data class NutritionGoalValue(
+    @Id @GeneratedValue val id: UUID = UUID.randomUUID(),
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "day_type_id", nullable = false)
+    val dayType: NutritionGoalDayTypeConfig,
+    @Column(nullable = false) var key: String,
+    @Column(nullable = false) var value: Double,
+    @Column(nullable = false) var unit: String,
+    @Column(name = "created_at") val createdAt: LocalDateTime = LocalDateTime.now(),
+    @Column(name = "updated_at") var updatedAt: LocalDateTime = LocalDateTime.now()
+)
+
 enum class WorkoutActivity {
     RUN,
     WALK,

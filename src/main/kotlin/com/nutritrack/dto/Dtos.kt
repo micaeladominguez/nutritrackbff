@@ -173,6 +173,49 @@ data class GoalsResponse(
     val fiber: Double
 )
 
+data class GoalValuesRequest(
+    val kcal: Double,
+    val maintenanceKcal: Double? = null,
+    val deficitKcal: Double? = null,
+    val targetWeight: Double? = null,
+    val protein: Double,
+    val carbs: Double,
+    val fats: Double,
+    val water: Double,
+    val fiber: Double
+)
+
+data class GoalValuesResponse(
+    val kcal: Double,
+    val maintenanceKcal: Double?,
+    val deficitKcal: Double?,
+    val targetWeight: Double?,
+    val protein: Double,
+    val carbs: Double,
+    val fats: Double,
+    val water: Double,
+    val fiber: Double
+)
+
+data class NutritionGoalPeriodRequest(
+    val name: String,
+    val startDate: LocalDate,
+    val endDate: LocalDate,
+    val trainingWeekdays: List<Int> = emptyList(),
+    val training: GoalValuesRequest,
+    val base: GoalValuesRequest
+)
+
+data class NutritionGoalPeriodResponse(
+    val id: UUID,
+    val name: String,
+    val startDate: LocalDate,
+    val endDate: LocalDate,
+    val trainingWeekdays: List<Int>,
+    val training: GoalValuesResponse,
+    val base: GoalValuesResponse
+)
+
 // ── Week ──────────────────────────────────────────────────────────────
 
 data class WeekDayResponse(
