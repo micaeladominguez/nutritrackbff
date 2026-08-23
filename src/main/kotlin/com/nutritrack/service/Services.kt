@@ -513,9 +513,37 @@ class NutritionGoalPeriodService(
     }
 
     private fun NutritionGoalPeriod.applyGoalValues(req: NutritionGoalPeriodRequest) {
-        dayTypes.clear()
-        dayTypes.add(goalDayType(DAY_TYPE_TRAINING, req.trainingWeekdays.normalizedWeekdays(), req.training))
-        dayTypes.add(goalDayType(DAY_TYPE_BASE, "", req.base))
+        upsertGoalDayType(DAY_TYPE_TRAINING, req.trainingWeekdays.normalizedWeekdays(), req.training)
+        upsertGoalDayType(DAY_TYPE_BASE, "", req.base)
+        dayTypes.removeIf { it.type !in setOf(DAY_TYPE_TRAINING, DAY_TYPE_BASE) }
+    }
+
+    private fun NutritionGoalPeriod.upsertGoalDayType(
+        type: String,
+        weekdays: String,
+        values: GoalValuesRequest
+    ) {
+        val dayType = dayType(type) ?: goalDayType(type, weekdays, values).also { dayTypes.add(it) }
+        dayType.weekdays = weekdays
+        dayType.updatedAt = LocalDateTime.now()
+        dayType.applyGoalValues(values)
+    }
+
+    private fun NutritionGoalDayTypeConfig.applyGoalValues(values: GoalValuesRequest) {
+        val nextValues = values.toGoalValues(this)
+        val nextKeys = nextValues.map { it.key }.toSet()
+        this.values.removeIf { it.key !in nextKeys }
+
+        nextValues.forEach { nextValue ->
+            val existing = this.values.firstOrNull { it.key == nextValue.key }
+            if (existing == null) {
+                this.values.add(nextValue)
+            } else {
+                existing.value = nextValue.value
+                existing.unit = nextValue.unit
+                existing.updatedAt = LocalDateTime.now()
+            }
+        }
     }
 
     private fun NutritionGoalPeriod.goalDayType(
